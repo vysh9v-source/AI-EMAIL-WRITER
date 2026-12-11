@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Mail, Zap, History, ShieldCheck } from 'lucide-react';
+import { Sparkles, Mail, History } from 'lucide-react';
 
 export default function Header({ historyCount, onOpenHistory }) {
   return (
@@ -17,7 +17,7 @@ export default function Header({ historyCount, onOpenHistory }) {
               </h1>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
                 <Sparkles className="w-3 h-3 text-indigo-600" />
-                AI Writing Assistant
+                Local Writing Assistant
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 font-normal">

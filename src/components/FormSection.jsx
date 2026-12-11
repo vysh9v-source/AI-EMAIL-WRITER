@@ -91,7 +91,7 @@ export default function FormSection({
         
         {/* Recipient Selection */}
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
+          <label className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
             <User className="w-3.5 h-3.5 text-indigo-600" />
             1. Select Recipient
           </label>
@@ -120,7 +120,7 @@ export default function FormSection({
 
         {/* Email Purpose */}
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
+          <label className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
             <Target className="w-3.5 h-3.5 text-indigo-600" />
             2. Email Purpose
           </label>
@@ -147,7 +147,7 @@ export default function FormSection({
 
         {/* Tone Selection */}
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
+          <label className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
             3. Choose Tone
           </label>
@@ -178,10 +178,11 @@ export default function FormSection({
         {/* Optional Name Inputs for personalization */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/60">
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+            <label htmlFor="sender-name-input" className="block text-[11px] font-semibold text-slate-600 mb-1">
               Your Name (Sender) - Optional
             </label>
             <input
+              id="sender-name-input"
               type="text"
               placeholder="e.g. Alex Morgan"
               value={senderName}
@@ -190,10 +191,11 @@ export default function FormSection({
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+            <label htmlFor="recipient-name-input" className="block text-[11px] font-semibold text-slate-600 mb-1">
               Recipient Name - Optional
             </label>
             <input
+              id="recipient-name-input"
               type="text"
               placeholder="e.g. Dr. Smith / Jane Doe"
               value={recipientName}
@@ -206,7 +208,7 @@ export default function FormSection({
         {/* Additional Details Textarea */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
               <MessageSquareText className="w-3.5 h-3.5 text-indigo-600" />
               4. Additional Details
             </label>

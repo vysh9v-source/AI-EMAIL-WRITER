@@ -6,7 +6,25 @@ import EmailResultSection from './components/EmailResultSection';
 import HistoryModal from './components/HistoryModal';
 import Toast from './components/Toast';
 import { generateEmail } from './utils/emailGenerator';
-import { Sparkles, ShieldCheck, Zap, Mail, ArrowRight, Heart } from 'lucide-react';
+import { Sparkles, ShieldCheck, Zap, Mail } from 'lucide-react';
+
+const HISTORY_STORAGE_KEY = 'ai_email_writer_history';
+const MAX_HISTORY_ITEMS = 20;
+
+function createDraftId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `draft-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function persistHistory(items) {
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items));
+  } catch (e) {
+    console.error('Failed to save history', e);
+  }
+}
 
 export default function App() {
   // Form State
@@ -28,40 +46,54 @@ export default function App() {
 
   const resultRef = useRef(null);
 
-  // Load history from localStorage on mount
+  // Load history from localStorage on mount, normalizing legacy entries without IDs
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('ai_email_writer_history');
+      const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
       if (saved) {
-        setHistory(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const normalized = parsed.map((item) =>
+            item && item.id ? item : { ...item, id: createDraftId() }
+          );
+          setHistory(normalized);
+        }
       }
     } catch (e) {
       console.error('Failed to load history', e);
     }
   }, []);
 
-  // Save history to localStorage
+  // Save new draft to history without overwriting other drafts with matching subjects
   const saveToHistory = (newResult) => {
-    const updated = [newResult, ...history.filter(h => h.subject !== newResult.subject)].slice(0, 20);
-    setHistory(updated);
-    try {
-      localStorage.setItem('ai_email_writer_history', JSON.stringify(updated));
-    } catch (e) {
-      console.error('Failed to save history', e);
-    }
+    setHistory((prev) => {
+      const updated = [newResult, ...prev].slice(0, MAX_HISTORY_ITEMS);
+      persistHistory(updated);
+      return updated;
+    });
   };
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
   };
 
-  // Main email generator trigger
-  const handleGenerate = (customIndex = null) => {
-    setIsGenerating(true);
-    const idxToUse = customIndex !== null ? customIndex : variationIndex;
-
-    // Simulate fast typing/AI response generation
+  const scrollToResult = () => {
     setTimeout(() => {
+      if (resultRef.current) {
+        resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }, 50);
+  };
+
+  // Main email generator trigger (reads current form values synchronously)
+  const handleGenerate = (customIndex = null) => {
+    const idxToUse = customIndex !== null ? customIndex : 0;
+    if (customIndex === null) {
+      setVariationIndex(0);
+    }
+
+    setIsGenerating(true);
+    try {
       const generated = generateEmail({
         recipient,
         purpose,
@@ -72,17 +104,19 @@ export default function App() {
         variationIndex: idxToUse,
       });
 
-      setResult(generated);
+      const draftWithId = { ...generated, id: createDraftId() };
+      setResult(draftWithId);
+      saveToHistory(draftWithId);
+      scrollToResult();
+      if (customIndex === null) {
+        showToast('Email generated!', 'success');
+      }
+    } catch (err) {
+      console.error('Failed to generate email', err);
+      showToast('Failed to generate email. Please try again.', 'error');
+    } finally {
       setIsGenerating(false);
-      saveToHistory(generated);
-
-      // Smooth scroll to result
-      setTimeout(() => {
-        if (resultRef.current) {
-          resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      }, 100);
-    }, 650);
+    }
   };
 
   // Regenerate handler
@@ -90,7 +124,7 @@ export default function App() {
     const nextIdx = variationIndex + 1;
     setVariationIndex(nextIdx);
     handleGenerate(nextIdx);
-    showToast("Regenerated new version!", "info");
+    showToast('Regenerated new version!', 'info');
   };
 
   // Clear form & results
@@ -104,7 +138,7 @@ export default function App() {
     setVariationIndex(0);
     setResult(null);
     setSelectedPromptTitle(null);
-    showToast("Form cleared!", "info");
+    showToast('Form cleared!', 'info');
   };
 
   // Example Prompt selection
@@ -115,43 +149,83 @@ export default function App() {
     setDetails(prompt.details);
     setSelectedPromptTitle(prompt.title);
     setVariationIndex(0);
-    showToast(`Loaded example: "${prompt.title}"`, "info");
-    
-    // Automatically trigger generation for prompt
-    setTimeout(() => {
-      const generated = generateEmail({
-        recipient: prompt.recipient,
-        purpose: prompt.purpose,
-        tone: prompt.tone,
-        details: prompt.details,
-        senderName: '',
-        recipientName: '',
-        variationIndex: 0,
-      });
 
-      setResult(generated);
-      saveToHistory(generated);
-    }, 300);
+    const generated = generateEmail({
+      recipient: prompt.recipient,
+      purpose: prompt.purpose,
+      tone: prompt.tone,
+      details: prompt.details,
+      senderName,
+      recipientName,
+      variationIndex: 0,
+    });
+
+    const draftWithId = { ...generated, id: createDraftId() };
+    setResult(draftWithId);
+    saveToHistory(draftWithId);
+    showToast(`Loaded example: "${prompt.title}"`, 'info');
+    scrollToResult();
+  };
+
+  // Update edited email and sync with history
+  const handleUpdateResult = (updated) => {
+    const wordCount = (updated.body || '').split(/\s+/).filter(Boolean).length;
+    const nextResult = {
+      ...updated,
+      meta: {
+        ...updated.meta,
+        wordCount,
+      },
+    };
+    setResult(nextResult);
+    if (nextResult.id) {
+      setHistory((prev) => {
+        const idx = prev.findIndex((item) => item.id === nextResult.id);
+        if (idx === -1) return prev;
+        const copy = [...prev];
+        copy[idx] = nextResult;
+        persistHistory(copy);
+        return copy;
+      });
+    }
   };
 
   // Load history item
   const handleSelectHistoryItem = (item) => {
-    setRecipient(item.meta.recipient || 'Manager');
-    setPurpose(item.meta.purpose || 'Leave Request');
-    setTone(item.meta.tone || 'Professional');
+    const meta = item.meta || {};
+    setRecipient(meta.recipient || 'Manager');
+    setPurpose(meta.purpose || 'Leave Request');
+    setTone(meta.tone || 'Professional');
+    if (typeof meta.details === 'string') setDetails(meta.details);
+    if (typeof meta.senderName === 'string') setSenderName(meta.senderName);
+    if (typeof meta.recipientName === 'string') setRecipientName(meta.recipientName);
+    setVariationIndex(typeof meta.variationIndex === 'number' ? meta.variationIndex : 0);
+    setSelectedPromptTitle(null);
     setResult(item);
-    showToast("Draft loaded from history!", "info");
+    showToast('Draft loaded from history!', 'info');
+  };
+
+  const handleDeleteHistoryItem = (id) => {
+    setHistory((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      persistHistory(updated);
+      return updated;
+    });
+    showToast('Draft removed from history.', 'info');
   };
 
   const handleClearHistory = () => {
     setHistory([]);
-    localStorage.removeItem('ai_email_writer_history');
-    showToast("Draft history cleared!", "info");
+    try {
+      localStorage.removeItem(HISTORY_STORAGE_KEY);
+    } catch (e) {
+      console.error('Failed to clear history', e);
+    }
+    showToast('Draft history cleared!', 'info');
   };
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900 selection:bg-indigo-100 selection:text-indigo-900">
-      
       {/* Navbar Header */}
       <Header
         historyCount={history.length}
@@ -160,21 +234,20 @@ export default function App() {
 
       {/* Main Container */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        
         {/* Banner Hero Section */}
         <div className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-purple-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
           <div className="absolute top-0 right-0 transform translate-x-12 -translate-y-12 w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
-          
+
           <div className="relative z-10 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-indigo-200 text-xs font-semibold mb-3 border border-white/10">
               <Zap className="w-3.5 h-3.5 text-amber-300" />
-              100% Free & Local AI Generator • No API Keys
+              100% Free & Local Generator • No API Keys
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2 text-white">
               Write Perfect Emails in Seconds
             </h2>
             <p className="text-xs sm:text-sm text-indigo-100/90 leading-relaxed mb-6">
-              Tailored specifically for Professors, HR, Managers, Clients & Friends. Select your purpose, customize tone, and let our intelligent engine craft polished correspondence instantly.
+              Tailored specifically for Professors, HR, Managers, Clients & Friends. Select your purpose, customize tone, and let our rule-based template engine craft clear, structured correspondence instantly.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-indigo-200">
@@ -202,18 +275,17 @@ export default function App() {
 
         {/* Interactive Workspace Grid (Form + Result) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
           {/* Left Column: Input Form */}
           <div className="lg:col-span-6 space-y-6">
             <FormSection
               recipient={recipient}
-              setRecipient={setRecipient}
+              setRecipient={(val) => { setRecipient(val); setSelectedPromptTitle(null); }}
               purpose={purpose}
-              setPurpose={setPurpose}
+              setPurpose={(val) => { setPurpose(val); setSelectedPromptTitle(null); }}
               tone={tone}
-              setTone={setTone}
+              setTone={(val) => { setTone(val); setSelectedPromptTitle(null); }}
               details={details}
-              setDetails={setDetails}
+              setDetails={(val) => { setDetails(val); setSelectedPromptTitle(null); }}
               senderName={senderName}
               setSenderName={setSenderName}
               recipientName={recipientName}
@@ -229,15 +301,13 @@ export default function App() {
             <EmailResultSection
               result={result}
               isGenerating={isGenerating}
-              onCopy={(msg) => showToast(msg, 'success')}
+              onToast={showToast}
               onRegenerate={handleRegenerate}
               onClear={handleClear}
-              onUpdateResult={(updated) => setResult(updated)}
+              onUpdateResult={handleUpdateResult}
             />
           </div>
-
         </div>
-
       </main>
 
       {/* Footer */}
@@ -247,7 +317,7 @@ export default function App() {
             <Mail className="w-4 h-4 text-indigo-600" />
             <span>AI Email Writer Assistant</span>
             <span className="text-slate-300">•</span>
-            <span>Local AI Productivity System</span>
+            <span>Local Rule-Based Productivity Tool</span>
           </div>
           <p className="text-slate-400">
             Built with React, Vite & Tailwind CSS
@@ -261,8 +331,9 @@ export default function App() {
         onClose={() => setIsHistoryOpen(false)}
         history={history}
         onSelectHistoryItem={handleSelectHistoryItem}
+        onDeleteHistoryItem={handleDeleteHistoryItem}
         onClearHistory={handleClearHistory}
-        onCopyToast={(msg) => showToast(msg, 'success')}
+        onToast={showToast}
       />
 
       {/* Toast Notification overlay */}
@@ -271,7 +342,6 @@ export default function App() {
         type={toast.type}
         onClose={() => setToast({ message: '', type: 'success' })}
       />
-
     </div>
   );
 }

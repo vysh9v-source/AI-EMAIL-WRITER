@@ -24,10 +24,16 @@ export default function Toast({ message, type = 'success', onClose, duration = 3
     info: Info,
   }[type] || CheckCircle2;
 
+  const iconColor = {
+    success: 'text-emerald-400',
+    error: 'text-rose-300',
+    info: 'text-indigo-300',
+  }[type] || 'text-emerald-400';
+
   return (
-    <div className="fixed bottom-6 right-6 z-50 animate-bounce-short transition-all duration-300">
+    <div className="fixed bottom-6 right-6 z-50 transition-all duration-300" role="status" aria-live="polite">
       <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border backdrop-blur-md shadow-lg ${bgStyles}`}>
-        <Icon className="w-5 h-5 shrink-0 text-emerald-400" />
+        <Icon className={`w-5 h-5 shrink-0 ${iconColor}`} />
         <span className="text-sm font-medium pr-2">{message}</span>
         <button
           onClick={onClose}
